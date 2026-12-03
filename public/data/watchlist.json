@@ -115,7 +115,7 @@
       "src": "meritz"
     }
   ],
-  "updatedAt": "2026-12-03T03:29:46.360Z",
+  "updatedAt": "2026-12-03T23:22:26.801Z",
   "settings": {
     "revMin": 10,
     "slotsUs": 7,
@@ -128,7 +128,7 @@
   },
   "excludes": [],
   "backup": {
-    "at": "2026-12-03T03:29:46.360Z",
+    "at": "2026-12-03T23:22:26.801Z",
     "positions": [],
     "watch": [
       "NVDA"
@@ -137,7 +137,7 @@
   },
   "notes": {},
   "broker": {
-    "d": "2026-12-03",
+    "d": "2026-12-04",
     "us": []
   },
   "brokerIgnore": []
