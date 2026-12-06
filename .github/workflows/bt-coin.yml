@@ -1,0 +1,17 @@
+name: bt-coin (임시 검증 · 병합 안 함)
+on:
+  push:
+    branches: [bt-coin]
+jobs:
+  bt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -q yfinance pandas numpy
+      - run: python scripts/tmp/bt_coin.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: bt-coin, path: "bt_*" }
