@@ -24,6 +24,42 @@ from notify_lib import _first_trading_day, _fix_names  # noqa
 from notify_weekly import build_weekly
 
 
+def cal_lines(cal, wl, now):
+    """335. public/data/calendar.json → 텔레그램 몇 줄. 실적은 주요 기업 + 내 보유·관심(메리츠 잔고 포함)만"""
+    today, hm = now.strftime("%Y-%m-%d"), now.strftime("%H:%M")
+    if now.hour < 12:
+        days, head = [today], "오늘 일정"
+    else:                                                   # 오늘 밤(미국 장·남은 시각) + 다음 평일까지 (금요일 저녁이면 토·일·월)
+        d, days = now, [today]
+        while True:
+            d += timedelta(days=1); days.append(d.strftime("%Y-%m-%d"))
+            if d.weekday() < 5: break
+        head = "오늘 밤 · 내일 일정" if len(days) == 2 else "오늘 밤 · 다음 거래일까지 일정"
+    mine = {str(p.get("t", "")).upper() for p in (wl.get("positions") or [])} | {str(t).upper() for t in (wl.get("watch") or [])}
+    for r in ((wl.get("broker") or {}).get("us") or []) + ((wl.get("broker") or {}).get("kr") or []):
+        t = r.get("t") if isinstance(r, dict) else r
+        if t: mine.add(str(t).upper())
+    def keep(x):
+        if x.get("d") not in days: return False
+        if x.get("k") == "earn" and not x.get("maj") and str(x.get("tk", "")).upper() not in mine: return False
+        if x["d"] == today and now.hour >= 12:              # 저녁: 오늘 것은 아직 안 지난 것만 (미국 장·시각이 남은 것)
+            return (x.get("t") or "") > hm if x.get("t") else x.get("m") == "us"
+        return True
+    ev = [x for x in (cal.get("ev") or []) if keep(x)]
+    if not ev: return []
+    flag = {"us": "🇺🇸", "kr": "🇰🇷"}
+    out = ["", f"📅 <b>{head}</b> <i>(한국 시각)</i>"]
+    for x in ev[:12]:
+        when = ("오늘 밤 " if x["d"] == today and now.hour >= 12 else "" if x["d"] == today else f"{int(x['d'][5:7])}/{int(x['d'][8:])} ") + (("~" if x.get("ap") else "") + x["t"] + " " if x.get("t") else "")
+        if x["k"] == "earn":
+            me = " ⭐" if str(x.get("tk", "")).upper() in mine else ""
+            out.append(f"   {when}{flag.get(x.get('m'), '')} <b>{x['n']}</b> 실적{(' ' + x['sub']) if x.get('sub') else ''}{' (예상일)' if x.get('est') else ''}{me}")
+        else:
+            out.append(f"   {when}{flag.get(x.get('m'), '')} <b>{x['n']}</b>{(' — ' + x['sub']) if x.get('sub') else ''}")
+    if len(ev) > 12: out.append(f"   … 외 {len(ev) - 12}건 — 앱 오늘 탭 📅 일정")
+    return out
+
+
 def build(snap, mkt, state, now):
     stocks = snap.get("stocks", {})
     judge  = mkt.get("judge", {})
@@ -211,7 +247,7 @@ def build(snap, mkt, state, now):
                 _dcL.append("   🔔 <b>" + ("초록 전환 — 매수 시작" if st == "hold" else "빨강 전환 — 보유분 매도 → 안전자산") + "</b>")
             state[f"dc:{c['key']}"] = {"ts": now.timestamp(), "state": st}
         ab = mkt.get("allocation", {})
-        _dcL.append(f"   <i>안전자산 30%는 적격TDF·채권혼합형·예금 · 다음 비중 점검 {ab.get('nextRebal','분기 첫 거래일')}</i>")
+        _dcL.append(f"   <i>안전자산 30%는 예금·단기채 (334 · TDF 는 안이 주식 70~80%) · 다음 비중 점검 {ab.get('nextRebal','분기 첫 거래일')}</i>")
 
     # ── 249. 매수 예약 — 지난 확인 결과 · 기다리는 예약 (서버가 바로 못 보냈어도 아침에 한 번은 보이게)
     try:
@@ -231,6 +267,12 @@ def build(snap, mkt, state, now):
                 L.append(f"   {_ic[x['status']]} <b>{_nm(x)}</b> " + (f"{x.get('qty')}주 지정가 {price(x.get('px'), x.get('m', 'us'))} 주문 보냄" if x["status"] == "sent" else f"사지 않음 — {x.get('why') or x['status']}"))
         if _wait:
             L.append("⏰ 예약 기다림: " + " · ".join(f"{_nm(x)} {x.get('qty')}주({str(x.get('day', ''))[4:6].lstrip('0')}/{str(x.get('day', ''))[6:8].lstrip('0')})" for x in _wait))
+
+    # ── 335. 일정 — 저녁엔 다음 거래일까지 · 아침엔 오늘 (FOMC·금통위·옵션 만기·휴장 + 주요 기업·내 종목 실적)
+    try:
+        L.extend(cal_lines(json.load(open(f"{DATA}/calendar.json", encoding="utf-8")), wl, now))
+    except Exception as e:
+        print("  ⚠️ 일정 안내 실패:", e)
 
     # ── 3. 신호 (앱 발굴탭과 같은 목록·같은 순서) ─────────────
     L.append("")
@@ -327,7 +369,7 @@ def build(snap, mkt, state, now):
                 L.append(f"   {(c.get('buy') or {}).get('code', '—')} {(c.get('buy') or {}).get('name') or c['label']} · {money(total * riskw / 3, 'kr')}")
             if semi: L.append(f"   {((mkt.get('dc') or {}).get('semi') or {}).get('buy', {}).get('code', '')} 반도체 고정 칸 · {money(total * share, 'kr')}")
             safe = 1 - riskw - share
-            L.append(f"   안전자산(TDF·채권혼합·예금) · {money(total * safe, 'kr')}")
+            L.append(f"   안전자산(예금·단기채) · {money(total * safe, 'kr')}")   # 334. TDF 는 안이 주식 70~80%라 '안전' 칸으로 안내하지 않음
     except Exception as e:
         print("  ⚠️ DC 목표 안내 실패:", e)
 

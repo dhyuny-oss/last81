@@ -24,6 +24,7 @@ Alpha Terminal — 지표 스냅샷 파이프라인
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from snap.today import *  # noqa  — 앞 단계 이름이 모두 들어옴
+from snap.cal import build_calendar   # 335. 일정 (FOMC·금통위·옵션 만기·휴장·실적)
 
 
 # ══════════════════════════════════════════════════════════════
@@ -580,6 +581,10 @@ def main():
                       "mode": health["mode"], "fullUniverse": health["fullUniverse"], "carried": health["carried"]}
     _write(f"{OUT_DIR}/snapshot.json", {"meta":meta,"stocks":stocks,"etfs":etfs})
     _write(f"{OUT_DIR}/market.json",   {"meta":meta, **market})
+    try:                                                   # 335. 일정 — 실패해도 수집은 계속 (지난 파일이 남음)
+        _write(f"{OUT_DIR}/calendar.json", build_calendar(stocks))
+    except Exception as e:
+        print("  ⚠️ 일정 만들기 실패 —", e)
     # 종목별 차트 파일
     bars_dir = f"{OUT_DIR}/bars"
     os.makedirs(bars_dir, exist_ok=True)

@@ -3,6 +3,7 @@ import React, { useState, useEffect } from "react";
 import MKT_CAL from "../config/market.json";
 import RULES from "./rules.js";
 import { SLOTS_DEFAULT, SEC_CAP } from "./picks.js";
+import { krHours, krLateOf } from "./order.js";
 
 
 
@@ -76,8 +77,9 @@ export function marketState(nowMs = Date.now()) {
   const usYmd = new Date(nowMs + 9 * 3600000 - (mins < 720 ? 86400000 : 0)).toISOString().slice(0, 10);   // 미국 장은 KST 자정을 넘김
   const usHol = US_HOLIDAYS.has(usYmd);
   const wd = dow >= 1 && dow <= 5;
-  const krRegular = wd && !krHol && mins >= 540 && mins <= 930;          // 09:00~15:30
-  const krExt = wd && !krHol && ((mins >= 450 && mins < 540) || (mins > 930 && mins <= 1080));
+  const [kO, kC] = krHours(ymd), krLate = krLateOf(ymd);               // 331. 보통 09:00~15:30 · 새해 첫 거래일·수능일 10:00 개장
+  const krRegular = wd && !krHol && mins >= kO && mins <= kC;
+  const krExt = wd && !krHol && ((mins >= 450 && mins < kO) || (mins > kC && mins <= 1080));
   const dst = usDST(nowMs);
   const usOpen = dst ? 1350 : 1410;                            // 22:30 / 23:30 KST
   const usClose = (dst ? 300 : 360) - (US_EARLY.has(usYmd) ? 180 : 0);   // 05:00 / 06:00 KST · 316. 조기 폐장일은 3시간 일찍(02:00 / 03:00)
@@ -99,12 +101,13 @@ export function marketState(nowMs = Date.now()) {
   // ★ 라벨 — "휴장"은 아예 안 여는 날에만 씁니다.
   //   장이 열렸다가 끝난 평일 저녁을 "휴장"이라고 하면 데이터가 없는 것처럼 읽힙니다.
   const krLabel = weekend ? "휴장" : krHol ? `휴장(${HOLI_NAME[ymd] || "공휴일"})`
-    : mins < 480 ? "개장 전" : mins < 530 ? "프리마켓" : mins < 540 ? "개장 전" : mins <= 930 ? "장중"
-    : (mins >= 940 && mins <= 1200) ? "애프터" : "장마감";      // 303. 오늘 탭 장 시간표(NXT 프리 08:00~08:50 · 애프터 15:40~20:00)와 같은 말
+    : krLate && mins < kO ? `개장 전 · ${String(kO / 60 | 0).padStart(2, "0")}:${String(kO % 60).padStart(2, "0")} 개장`
+    : mins < 480 ? "개장 전" : mins < 530 ? "프리마켓" : mins < 540 ? "개장 전" : mins <= kC ? (krLate ? `장중 · ${String(kC / 60 | 0)}:${String(kC % 60).padStart(2, "0")} 마감` : "장중")
+    : (mins >= kC + 10 && mins <= 1200) ? "애프터" : "장마감";      // 303. 오늘 탭 장 시간표(NXT 프리 08:00~08:50 · 애프터 15:40~20:00)와 같은 말
   const usLabel = weekend ? "휴장" : usHol ? `휴장(${HOLI_NAME[usYmd] || "공휴일"})`
     : usRegular ? (US_EARLY.has(usYmd) ? `장중 · ${dst ? "02" : "03"}시 마감` : "장중") : usPre ? "프리마켓" : usAfter ? "애프터"
     : (mins > usClose + 240 && mins < usOpen - 330) ? "장마감" : (US_EARLY.has(usYmd) && wd && mins >= usOpen - 330) ? "개장 전 · 조기 마감일" : "개장 전";
-  return { krRegular, krExt, usRegular, usPre, usAfter, weekend, anyOpen, next, dst, krLabel, usLabel, krHol, usHol };
+  return { krRegular, krExt, krLate, usRegular, usPre, usAfter, weekend, anyOpen, next, dst, krLabel, usLabel, krHol, usHol };
 }
 
 /* ══════════════ 공통 UI (휴대폰 우선) ══════════════

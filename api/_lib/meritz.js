@@ -276,9 +276,16 @@ function accepted(j, overseas) {
 const MKT_CAL = createRequire(import.meta.url)("../../config/market.json");
 const RULES = createRequire(import.meta.url)("../../config/rules.json");   // 260   // 257. 휴장일 한 파일 (앱과 같은 파일)
 const HOL = { kr: new Set(Object.keys(MKT_CAL.kr)), us: new Set(Object.keys(MKT_CAL.us)) };
+/** 331. 그날 한국 정규장 [개장 분, 마감 분] — 보통 [540, 930] · 새해 첫 거래일·수능일은 config/market.json krLate */
+export function krHours(ymd) {
+  const x = (MKT_CAL.krLate || {})[ymd];
+  const hm = (v) => +String(v).slice(0, 2) * 60 + +String(v).slice(3, 5);
+  return x ? [hm(x[0]), hm(x[1])] : [540, 930];
+}
+const kstYmd = (ms = Date.now()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
 /** 다음 정규장이 열리는 날 (YYYYMMDD) — 🇺🇸 은 뉴욕 날짜 = 한국에서 그날 밤 개장하는 날짜. 지금 장 시작 전이면 오늘 */
 export function nextOpenDay(KR, now = Date.now()) {
-  const z = KR ? "Asia/Seoul" : "America/New_York", open = KR ? 540 : 570;
+  const z = KR ? "Asia/Seoul" : "America/New_York", open = KR ? krHours(kstYmd(now))[0] : 570;   // 331
   const at = (ms) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: z, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   const p0 = at(now);
@@ -296,7 +303,7 @@ function regularNow(KR) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: z, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
   if (p.weekday === "Sat" || p.weekday === "Sun") return false;
   const m = +p.hour * 60 + +p.minute;
-  if (KR) return m >= 540 && m < 930;
+  if (KR) { const [o, c] = krHours(kstYmd()); return m >= o && m < c; }   // 331. 새해 첫 거래일·수능일은 10:00 개장 (예전엔 09:00 으로 보고 장 전 주문이 나갈 수 있었음)
   const ny = new Intl.DateTimeFormat("en-CA", { timeZone: z, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   return m >= 570 && m < (Object.prototype.hasOwnProperty.call(MKT_CAL.usEarly || {}, ny) ? 780 : 960);   // 316. 조기 폐장일 13:00 ET
 }
@@ -317,7 +324,7 @@ async function placeOrder(c, ctx, b, KR) {
   if (qty * px > cap1) throw new Error(`주문 1건 상한 ${M(cap1)} 을 넘습니다 (${qty}주 × ${M(px)} = ${M(qty * px)})`);
   if (b.confirm !== true) throw new Error("확인 단계를 거치지 않은 주문입니다");
   // 218. 정규장 밖 매수는 보내지 않음 — 장 밖 주문이 어떻게 처리될지(다음 장 이월·거절)가 확인되지 않음. 장 밖은 예약주문으로 따로
-  if (side === "buy" && !regularNow(KR)) throw new Error(KR ? "한국 정규장(09:00~15:30)에만 매수를 보냅니다" : "미국 정규장(한국 시각 22:30/23:30 ~ 05:00/06:00)에만 매수를 보냅니다");
+  if (side === "buy" && !regularNow(KR)) throw new Error(KR ? `한국 정규장(${(([o, c]) => `${String(o / 60 | 0).padStart(2, "0")}:${String(o % 60).padStart(2, "0")}~${String(c / 60 | 0).padStart(2, "0")}:${String(c % 60).padStart(2, "0")}`)(krHours(kstYmd()))})에만 매수를 보냅니다` : "미국 정규장(한국 시각 22:30/23:30 ~ 05:00/06:00)에만 매수를 보냅니다");
   const rid = String(b.rid || "");
   if (!/^[A-Za-z0-9\-]{8,64}$/.test(rid)) throw new Error("주문 번호표(rid)가 없습니다");
   if (RID.has(rid)) throw new Error("방금 보낸 같은 주문입니다 — 아래 주문 내역을 확인해 주세요");
@@ -471,4 +478,4 @@ export default async function meritz(req, res) {
 }
 
 /* 249. 매수 예약(api/_lib/resv.js)이 같은 함수를 씀 — 검사·상한·번호표가 화면 주문과 똑같이 걸림 */
-export const INT = { getToken, seal, usBalance, usOrders, usQuotes, krBalance, krOrders, krQuotes, placeOrder, regularNow, nextOpenDay, tickKr, pinOk, GAP, sleep };
+export const INT = { krHours, kstYmd, getToken, seal, usBalance, usOrders, usQuotes, krBalance, krOrders, krQuotes, placeOrder, regularNow, nextOpenDay, tickKr, pinOk, GAP, sleep };

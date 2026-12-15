@@ -146,5 +146,19 @@ ok("증권사 카드는 오늘 탭과 같은 선정 함수 사용", /brokerPicks
   ok("저장 전 pull 이 바뀐 파일 때문에 멈추지 않음(--autostash)", /git pull --rebase --autostash origin main/.test(yml));
 }
 
+// 331. 한국 장 시각을 그날 표(config/market.json krLate)로 읽는가 — 09:00/15:30 을 다시 적은 곳이 없게
+{ const cal = JSON.parse(readFileSync("config/market.json", "utf-8")), late = cal.krLate || {};
+  ok("늦게 여는 날(krLate)은 평일 · 휴장일 아님 · 개장 < 마감", Object.entries(late).every(([d, v]) => { const w = new Date(d + "T00:00:00Z").getUTCDay();
+    return w >= 1 && w <= 5 && !(d in cal.kr) && /^\d\d:\d\d$/.test(v[0]) && /^\d\d:\d\d$/.test(v[1]) && v[0] < v[1]; }), JSON.stringify(late));
+  const places = { "api/_lib/meritz.js": /krHours\(kstYmd\(\)\)/, "api/_lib/resv.js": /krWin\(/, "src/core.jsx": /krHours\(ymd\)/, "src/OrderSheet.jsx": /krHours\(/,
+                   "src/order.js": /krHours\(kYmd\)/, "scripts/snap/fetch.py": /kr_hours\(/, "scripts/watch_alert.py": /kr_hours\(/ };
+  const miss = Object.entries(places).filter(([f, re]) => !re.test(readFileSync(f, "utf-8"))).map(([f]) => f);
+  ok("한국 장 시각을 그날 표로 읽음 (서버·예약·앱·주문 창·수집·장중 감시) — 331", !miss.length, `표를 안 읽는 곳: ${miss.join(", ")}`);
+  // 335. 일정 날짜 파일은 휴장일 파일과 같은 해까지
+  const ev = JSON.parse(readFileSync("config/events.json", "utf-8"));
+  ok(`일정 날짜(config/events.json ${ev.lastYear}) = 휴장일(config/market.json ${cal.lastYear}) 같은 해까지 — 335`, ev.lastYear === cal.lastYear);
+  ok("일정(calendar.json)이 있음 — 335", (() => { try { return Array.isArray(J("calendar.json").ev); } catch { return false; } })(), "다음 자동 수집 때 생김", true);
+}
+
 console.log(`\n${bad ? `❌ 다른 곳 ${bad}개` : "✅ 꼭 같아야 하는 값은 모두 같음"}${warn ? ` · ⚠ 갱신 대기 ${warn}개` : ""}`);
 process.exit(bad ? 1 : 0);

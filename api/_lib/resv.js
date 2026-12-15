@@ -4,9 +4,9 @@
  * 저장   public/data/resv.json (GitHub contents API · Vercel 환경변수 GH_TOKEN — 관심종목 저장과 같은 방식)
  *        { updatedAt, items: [{ id, t, m, n, ex, qty, base, line, asOf, day, at, status, why, odno, px, ranAt, doneAt }] }
  *        status: wait(기다림) · run(확인 중) · sent(주문 보냄) · skip(조건에 걸려 안 삼) · expired(그날 못 봄) · cancel · fail · unsure
- * 실행   /api/cron/resv-us1 · resv-us2 · resv-kr1 · resv-kr2 (vercel.json — 무료 요금제라 '그 시간 안 어딘가'에 돕니다)
+ * 실행   /api/cron/resv-us1 · resv-us2 · resv-kr1 · resv-kr2 · resv-kr3 (vercel.json — 무료 요금제라 '그 시간 안 어딘가'에 돕니다)
  *        + 앱이 그 시간에 열려 있으면 앱도 한 번 부름(비밀번호) · 몇 번을 불러도 같은 예약을 두 번 사지 않음
- * 확인   🇺🇸 개장 5분 뒤 ~ 2시간 30분 · 🇰🇷 09:30 ~ 11:30 (그날 이 안에 못 보면 '만료' — 하루만 유효)
+ * 확인   🇺🇸 개장 5분 뒤 ~ 2시간 30분 · 🇰🇷 09:30 ~ 11:30 (개장이 늦은 날은 그만큼 뒤로 · 331) (그날 이 안에 못 보면 '만료' — 하루만 유효)
  * 안 삼  시장(🇺🇸 QQQ·SPY 중 나쁜 쪽 · 🇰🇷 코스피·코스닥) -2% 이하 · 지금 가격이 트레일링선 아래 · 기준 종가보다 +3% 넘게(추격) / -5% 넘게(급락)
  *        새 종가에서 매수! 가 꺼짐 · 🇺🇸 나스닥100 200일선 아래(252) · 🇰🇷 시장 위험 · 이미 보유 · 같은 종목 매수 대기 · 시장 상태를 못 봄
  * 사면   지정가 = 그때 가격 +0.5% (🇰🇷 호가 단위로 올림) · 수량 = 예약 수량(1건 상한을 넘으면 줄임)
@@ -64,14 +64,16 @@ function clock(KR, now = Date.now()) {
     .formatToParts(new Date(now)).map((x) => [x.type, x.value]));
   return { d: `${p.year}${p.month}${p.day}`, min: +p.hour * 60 + +p.minute, wk: p.weekday !== "Sat" && p.weekday !== "Sun" };
 }
-/** 예약이 확인될 날 — 🇰🇷 은 평일 09:30 전이면 오늘, 🇺🇸 은 다음 개장일(지금 장 전이면 오늘) */
+/** 331. 그날 🇰🇷 확인 시간 — 개장이 늦은 날(새해 첫 거래일·수능일 10:00)은 그만큼 뒤로 (보통 09:30~11:30 → 10:30~12:30) */
+const krWin = (now = Date.now()) => { const sh = INT.krHours(INT.kstYmd(now))[0] - 540; return [WIN.kr[0] + sh, WIN.kr[1] + sh]; };
+/** 예약이 확인될 날 — 🇰🇷 은 평일 확인 시작 전이면 오늘, 🇺🇸 은 다음 개장일(지금 장 전이면 오늘) */
 function targetDay(KR, now = Date.now()) {
-  if (KR) { const k = clock(true, now); if (k.wk && k.min < WIN.kr[0]) return INT.nextOpenDay(true, now - Math.max(0, k.min - 530) * 60000); }   // 09:00~09:30 이면 08:50 으로 보고 셈 → 오늘
+  if (KR) { const k = clock(true, now); if (k.wk && k.min < krWin(now)[0]) return INT.nextOpenDay(true, now - Math.max(0, k.min - 530) * 60000); }   // 09:00~확인 시작 전이면 08:50 으로 보고 셈 → 오늘
   return INT.nextOpenDay(KR, now);
 }
 /** 지금 그 시장의 확인 시간인가 — 'before' · 'in' · 'after' (그날 기준) */
 function phase(KR, now = Date.now()) {
-  const k = clock(KR, now), [a, b] = KR ? WIN.kr : [570 + WIN.us[0], 570 + WIN.us[1]];
+  const k = clock(KR, now), [a, b] = KR ? krWin(now) : [570 + WIN.us[0], 570 + WIN.us[1]];
   return { d: k.d, wk: k.wk, ph: k.min < a ? "before" : k.min <= b ? "in" : "after" };
 }
 const dayTxt = (d) => d ? `${+d.slice(4, 6)}/${+d.slice(6, 8)}` : "";
@@ -95,7 +97,7 @@ export async function addResv(b) {
   const cap1 = KR ? c.maxKrw : c.maxUsd;
   if (qty * base * (1 + G.up / 100) > cap1) throw new Error(`예약 금액이 1건 상한 ${KR ? `${cap1.toLocaleString("ko-KR")}원` : `$${cap1.toLocaleString("en-US")}`} 을 넘을 수 있습니다 — 수량을 줄여 주세요`);
   const k = clock(KR);
-  if (INT.regularNow(KR) && !(KR && k.min < WIN.kr[0])) throw new Error("지금은 정규장입니다 — 예약 대신 바로 사기로 주문해 주세요");
+  if (INT.regularNow(KR) && !(KR && k.min < krWin()[0])) throw new Error("지금은 정규장입니다 — 예약 대신 바로 사기로 주문해 주세요");
   const day = targetDay(KR);
   const item = { id: rid(), t, m: KR ? "kr" : "us", n: String(b.n || "").slice(0, 40), ex: KR ? "KRX" : String(b.ex || "").toUpperCase(), qty, base, line: line > 0 ? line : null,
                  asOf: String(b.asOf || "").slice(0, 10), day, at: new Date().toISOString(), status: "wait" };

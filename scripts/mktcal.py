@@ -8,6 +8,14 @@ KR_HOL = set(_C.get("kr", {}))
 US_HOL = set(_C.get("us", {}))
 US_EARLY = set(_C.get("usEarly", {}))      # 316. 미국 조기 폐장일 (13:00 ET)
 NAMES = {**_C.get("us", {}), **_C.get("kr", {})}
+_hm = lambda x: int(x[:2]) * 60 + int(x[3:5])
+KR_LATE = {d: (_hm(v[0]), _hm(v[1]), v[2] if len(v) > 2 else "") for d, v in (_C.get("krLate") or {}).items()}   # 331. 한국 늦게 여는 날
+
+
+def kr_hours(ymd):
+    """331. 그날 한국 정규장 (개장 분, 마감 분) — 보통 (540, 930) = 09:00~15:30 · 새해 첫 거래일·수능일은 config/market.json krLate"""
+    x = KR_LATE.get(ymd)
+    return (x[0], x[1]) if x else (540, 930)
 LAST_YEAR = int(_C.get("lastYear") or 0)
 
 
