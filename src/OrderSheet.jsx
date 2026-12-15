@@ -14,7 +14,7 @@
  * 여는 법: import { openOrder } from "./order.js";  openOrder({ t, side: "buy"|"sell", qty, m: "us"|"kr" })
  */
 import React, { useEffect, useState } from "react";
-import { nextOpen } from "./order.js";
+import { nextOpen, krHours } from "./order.js";
 import { resvCall } from "./resv.js";
 import RULES from "./rules.js";
 
@@ -36,7 +36,8 @@ const md = (d) => d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "—";
 function session(KR) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: KR ? "Asia/Seoul" : "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .formatToParts(new Date()).map((x) => [x.type, x.value]));
-  const wk = p.weekday !== "Sat" && p.weekday !== "Sun", m = +p.hour * 60 + +p.minute, o = KR ? 540 : 570, c = KR ? 930 : 960;
+  const [ko, kc] = krHours(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));   // 331
+  const wk = p.weekday !== "Sat" && p.weekday !== "Sun", m = +p.hour * 60 + +p.minute, o = KR ? ko : 570, c = KR ? kc : 960;
   return { open: wk && m >= o && m < c, early: wk && m >= o && m < o + 5 };
 }
 

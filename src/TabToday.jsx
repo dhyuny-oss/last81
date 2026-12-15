@@ -6,6 +6,7 @@ import { openOrder, nextOpen } from "./order.js";
 import { HoldHero } from "./TabTrack.jsx";
 import { useResv, resvOf, resvDay } from "./resv.js";
 import { AboutLine } from "./Info.jsx";
+import { CalCard } from "./Calendar.jsx";   // 335. 일정
 import { AppPerf, C, Card, kstDay, FS, LiveTag, MONO, ONE, SPARE_TXT, Step, US_GATE_TXT, actionOf, avgOf, brokerOnlyOf, btn, col, dcModeOf, earnTxt, getRevMin, krGateOf, linkBtn, liveOf, loadPlan, marketState, mktOfT, money, nextTrancheOf, passRevOf, pct, pickCfg, price, roomFor, shortName, slotInfo, usDST, usGateOf, useBroker, useLive } from "./core.jsx";
 
 
@@ -117,7 +118,7 @@ export function MarketLine({ market, setTab }) {
     </button>);
 }
 
-export function MarketTab({ market, setTab, onShowRules, list, pos, stocks, items, sizer, openStock, brokerMiss = [], trades = [], today }) {
+export function MarketTab({ market, setTab, onShowRules, list, pos, stocks, items, sizer, openStock, brokerMiss = [], trades = [], today, watch = [] }) {
   const [hoursOpen, setHoursOpen] = useState(false);
   const sectors = market.sectors || [];
   const krGate = krGateOf(market), usGate = usGateOf(market);
@@ -281,6 +282,8 @@ export function MarketTab({ market, setTab, onShowRules, list, pos, stocks, item
       {/* 244. 시장 · 내 종목 — 한 줄씩 (자세한 건 찾기 › 🌐 시장 · 내 종목 탭) */}
       <MarketLine market={market} setTab={setTab} />
       <HoldLine pos={pos} stocks={stocks} sizer={sizer} setTab={setTab} />
+      {/* 335. 📅 일정 — FOMC·금통위·옵션 만기·휴장·실적(주요 기업 + 내 종목) */}
+      <CalCard pos={pos} watch={watch} brokerOnly={brokerOnlyOf(pos)} />
 
       {/* 참고 — 투자금 · 앱 실적 · 거래 시간 · 원칙 */}
       <Step q="필요할 때 펼쳐 보기">참고</Step>

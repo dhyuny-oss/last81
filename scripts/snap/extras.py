@@ -99,6 +99,15 @@ def attach_earnings(stocks, universe_all=None, market=None):
     ysym = {}
     for t, d in stocks.items():
         ysym[(t + (d.get("ex") or ".KS")) if d["m"] == "kr" else t.replace(".", "-")] = t
+    MAJ = {}                                                       # 335. 일정 화면 주요 기업 — 종목풀에 없어도 발표일만 받음 (config/events.json major)
+    try:
+        _mj = json.load(open(os.path.join(SCRIPTS_DIR, "..", "config", "events.json"), encoding="utf-8")).get("major") or {}
+        for _m, _ts in _mj.items():
+            for _t in _ts:
+                MAJ[_t] = _m
+                if _t not in stocks: ysym.setdefault((_t + ".KS") if _m == "kr" else _t.replace(".", "-"), _t)
+    except Exception as _e:
+        print("  ⚠️ 주요 기업 목록 읽기 실패 —", _e)
     for t, v in (universe_all or {}).items():                     # 업종 PER 용 — 스냅샷에 없는 🇺🇸 종목도 조회
         if v.get("market") == "us" and t not in stocks: ysym.setdefault(t.replace(".", "-"), t)
     fresh, ok, val = {}, False, {}
@@ -126,11 +135,13 @@ def attach_earnings(stocks, universe_all=None, market=None):
                 if not t: continue
                 pe, fpe = pos(q.get("trailingPE")), pos(q.get("forwardPE"))
                 if pe or fpe: val[t] = [pe, fpe]
-                if t not in stocks: continue
+                if t not in stocks and t not in MAJ: continue
+                mk = stocks[t]["m"] if t in stocks else MAJ[t]
                 ts = q.get("earningsTimestampStart") or q.get("earningsTimestamp")
                 if ts and ts > now - 86400:                       # 이미 지난 발표는 버림
-                    day = datetime.fromtimestamp(ts, TZ[stocks[t]["m"]]).strftime("%Y-%m-%d")
-                    fresh[t] = [day, 1 if q.get("isEarningsDateEstimate") else 0]
+                    day = datetime.fromtimestamp(ts, TZ[mk]).strftime("%Y-%m-%d")
+                    fresh[t] = [day, 1 if q.get("isEarningsDateEstimate") else 0, int(ts)]   # 335. 발표 시각(유닉스) — 일정 화면 '장 전/장 후'용
+                if t not in stocks: continue                             # 335. 주요 기업(종목풀 밖)은 다음 발표일만
                 for _k in ("earningsTimestamp", "earningsTimestampStart"):   # 199. 막 지난 발표일은 기록해 둠
                     _ts = q.get(_k)
                     if _ts and now - 120 * 86400 < _ts <= now and not q.get("isEarningsDateEstimate"):
@@ -157,6 +168,7 @@ def attach_earnings(stocks, universe_all=None, market=None):
         if x[0] < today_local: continue                            # 캐시에 남은 지난 날짜
         d["earn"] = x[0]
         if x[1]: d["earnE"] = 1
+        elif d["m"] == "us" and len(x) > 2 and x[2]: d["earnTs"] = x[2]   # 335. 확정된 🇺🇸 만 시각을 씀 (예상일·🇰🇷 은 야후 시각이 임시값이라 날짜만)
         n += 1
     # PER — 받기에 실패하면 지난번 값
     if not ok: val = cache.get("v") or {}

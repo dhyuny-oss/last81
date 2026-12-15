@@ -97,8 +97,12 @@ export function DcTab({ etfs, market, pos, setPos, openStock, sizer }) {
             <div style={{ display: "grid", gap: 3, marginTop: 5 }}>
               {items.map(c => <Line key={c.sig} code={c.buy?.code} name={c.buy?.name || c.label} amt={total * riskW / items.length} px={c.buy?.c} />)}
               <div style={{ display: "flex", gap: 6, fontSize: FS.sm }}>
-                <b>안전자산</b><span style={{ color: C.dim }}>TDF·채권혼합·예금</span>
+                <b>안전자산</b><span style={{ color: C.dim }}>예금·단기채</span>
                 <b style={{ marginLeft: "auto", fontFamily: MONO }}>{money(total * safeW, "kr")}</b></div>
+            </div>
+            {/* 334. 적격 TDF 는 70% 한도 밖이라 30% 칸에 넣을 수 있지만 안은 주식 약 70~80% — 위 검증(-23%)은 이 칸이 예금일 때 값 */}
+            <div style={{ fontSize: FS.xs, color: C.gold, marginTop: 6, lineHeight: 1.6 }}>
+              이 30% 칸을 <b>적격 TDF</b>로 채우면 한도에는 걸리지 않지만 TDF 안이 주식 약 70~80%라 전체 주식이 약 90%가 됩니다 — 수익·낙폭 모두 위 검증(최대낙폭 {dc.hold3?.evidence?.mdd ?? -23.4}%)보다 커집니다.
             </div>
             <div style={{ fontSize: FS.xs, color: C.muted, marginTop: 6, lineHeight: 1.6 }}>
               처음 한 번 이 금액대로 사 두고, 다음 비중 맞춤은 <b style={{ color: C.text }}>{new Date().getFullYear() + 1}년 1월 첫 거래일</b>입니다 (텔레그램으로 알림). 그 사이 오르내림으로는 사고팔지 않습니다.
@@ -163,7 +167,11 @@ export function DcTab({ etfs, market, pos, setPos, openStock, sizer }) {
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: FS.lg, fontWeight: 800 }}>안전자산 <span style={{ fontSize: FS.sm, color: C.muted, fontWeight: 500 }}>30% + 빨강인 몫</span></div>
-            <div style={{ fontSize: FS.xs, color: C.muted, marginTop: 2 }}>적격 TDF · 채권혼합형(주식 40%↓) · 예금 — 증권사에서 ‘안전자산’ 분류 확인</div>
+            <div style={{ fontSize: FS.xs, color: C.muted, marginTop: 2 }}>{dcModeOf() !== "hold"
+              ? "예금 · 단기채(채권형) — 빨강일 때 옮기는 곳이라 주식이 든 상품은 맞지 않습니다"
+              : "예금 · 단기채(채권형) — 증권사에서 ‘안전자산’ 분류 확인"}</div>
+            {/* 334. 적격 TDF 는 한도상 '안전자산' 칸에 들어가지만 안은 주식 약 70~80% — 느린 ST 에서 빨강일 때 TDF 로 옮기면 주식을 그대로 들고 있는 셈 */}
+            {dcModeOf() !== "hold" && <div style={{ fontSize: FS.xs, color: C.gold, marginTop: 2 }}>적격 TDF · 채권혼합형은 퇴직연금 분류로는 ‘안전자산’ 칸이지만 안에 주식이 있어(TDF 약 70~80%) 빨강일 때 피하는 효과가 없습니다</div>}
             {/* 254. 채권은 짧은 것 — 장기채는 금리가 오르면 주식처럼 빠짐 */}
             <div style={{ fontSize: FS.xs, color: C.dim, marginTop: 4, lineHeight: 1.55 }}>
               채권으로 채운다면 <b style={{ color: C.text }}>예금 · 국내 단기채 · 국고채 3년</b> — 5년 최대낙폭 -0.5%~-5%.

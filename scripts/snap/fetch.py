@@ -10,7 +10,7 @@ _RUN_TS = time.time()      # 100. 실행 시작 시각 하나로 판단 — 수�
 def _drop_partial(out, ticker):
     """100. 장이 아직 안 끝난 오늘 봉은 버립니다 — 매수!·매도! 는 '확정 종가'로만 판정하기 위해.
        (2026-09-28 사고: 예약이 늦게 돌아 미국 장중 가격이 9/28 종가로 저장되고, 장중 값으로 매도 신호가 켜짐)
-       🇰🇷 15:45 KST · 🇺🇸 16:10 뉴욕 시각 전이면, 그 시장 '오늘' 날짜의 봉을 뺍니다. 환율(=X)·선물(=F)은 24시간이라 그대로."""
+       🇰🇷 마감+15분(보통 15:45 · 331 krLate) · 🇺🇸 16:10 뉴욕 시각 전이면, 그 시장 '오늘' 날짜의 봉을 뺍니다. 환율(=X)·선물(=F)은 24시간이라 그대로."""
     if not out or ticker.endswith(("=X", "=F")): return out
     try:
         from zoneinfo import ZoneInfo
@@ -24,7 +24,15 @@ def _drop_partial(out, ticker):
                 early = now.strftime("%Y-%m-%d") in US_EARLY
             except Exception:
                 pass
-        cut = now.replace(hour=15, minute=45, second=0, microsecond=0) if kr else now.replace(hour=13 if early else 16, minute=10, second=0, microsecond=0)
+        if kr:                                     # 331. 그날 마감 + 15분 (보통 15:45 · 수능일 16:45 — 2026-11-19 수능일에 16:27 장중 값이 종가로 저장됐음)
+            try:
+                from mktcal import kr_hours
+                cm = kr_hours(now.strftime("%Y-%m-%d"))[1] + 15
+            except Exception:
+                cm = 945
+            cut = now.replace(hour=cm // 60, minute=cm % 60, second=0, microsecond=0)
+        else:
+            cut = now.replace(hour=13 if early else 16, minute=10, second=0, microsecond=0)
         last = datetime.fromtimestamp(out[-1]["t"], tz)
         if last.date() == now.date() and now < cut:
             return out[:-1]

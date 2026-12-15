@@ -54,7 +54,7 @@ def symbol_of(d):
 
 # 휴장일 (2026) — 매년 12월에 다음 해 것을 추가하세요. 출처: 한국거래소·NYSE 공지
 from rules import R as RULES                                        # 260. 규칙 숫자 한 파일
-from mktcal import KR_HOL as KR_HOLIDAYS, US_HOL as US_HOLIDAYS, US_EARLY   # 257. 휴장일 한 파일 (config/market.json) · 316. 조기 폐장일
+from mktcal import KR_HOL as KR_HOLIDAYS, US_HOL as US_HOLIDAYS, US_EARLY, kr_hours   # 257. 휴장일 한 파일 (config/market.json) · 316. 조기 폐장일
 
 def us_dst(now_kst):
     """미국 서머타임: 3월 둘째 일요일 ~ 11월 첫째 일요일 (예전 '3~10월' 근사는 3월 초·11월 초에 틀렸음)"""
@@ -69,7 +69,8 @@ def market_open(now):
     """한국 09:00~15:30 · 미국 정규장(서머타임 22:30~05:00, 겨울 23:30~06:00)"""
     dow, mins = now.weekday(), now.hour * 60 + now.minute
     dst = us_dst(now)
-    kr = dow < 5 and 540 <= mins <= 930 and now.strftime("%Y-%m-%d") not in KR_HOLIDAYS
+    ko, kc = kr_hours(now.strftime("%Y-%m-%d"))                       # 331. 새해 첫 거래일·수능일은 10:00 개장
+    kr = dow < 5 and ko <= mins <= kc and now.strftime("%Y-%m-%d") not in KR_HOLIDAYS
     a, b = (22 * 60 + 30, 5 * 60) if dst else (23 * 60 + 30, 6 * 60)
     us_day = now if mins >= a else now - timedelta(days=1)          # 미국 장은 한국 시간 자정을 넘깁니다
     ud = us_day.strftime("%Y-%m-%d")

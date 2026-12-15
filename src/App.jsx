@@ -15,6 +15,7 @@ import { pickToday, SLOTS_DEFAULT, SEC_CAP } from "./picks.js";
 import { planFills, applyFills, cleanTrades, cleanPos } from "./fills.js";
 import { setGate, C, Card, FS, KR_HOLIDAYS, MONO, NOTES_REF, PLAN_KEY, REV_KEY, SYNC_BASE, US_HOLIDAYS, asOfOf, btn, dcModeOf, getJson, getRevMin, inp, krGateOf, kstDay, linkBtn, loadJSON, loadPlan, marketState, md, mdt, mdy, mktOfT, money, pct, pickCfg, planAmounts, postWatch, setBrokerOnly, slotInfo, trOf, usDST, usGateOf, weekKey } from "./core.jsx";
 import { MarketTab } from "./TabToday.jsx";
+import { krHours } from "./order.js";
 import { DcTab } from "./TabDc.jsx";
 import { ChartTab } from "./TabChart.jsx";
 import { TrackTab } from "./TabTrack.jsx";
@@ -70,7 +71,7 @@ function lastSlotMs(nowMs) {
     const base = kstMid - k * day;
     const dow = new Date(base + 9 * H).getUTCDay();
     const cand = [];
-    if (dow >= 1 && dow <= 5) cand.push(16 * 60 + 17);
+    if (dow >= 1 && dow <= 5) cand.push(krHours(new Date(base + 9 * H).toISOString().slice(0, 10))[1] + 47);   // 보통 16:17 · 331. 수능일 17:17
     if (dow >= 2 && dow <= 6) cand.push(6 * 60 + 23);
     if (dow === 6) cand.push(9 * 60 + 13);
     for (const m of cand) { const t = base + m * 60000; if (t <= nowMs && t > best) best = t; }
@@ -87,7 +88,7 @@ function expectedClose(m, nowMs = Date.now()) {
     hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date(nowMs)).map(x => [x.type, x.value]));
   const mins = (Number(parts.hour) % 24) * 60 + Number(parts.minute);
   let d = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)));
-  if (mins < (m === "kr" ? 15 * 60 + 45 : 16 * 60 + 10)) d = new Date(d - 86400000);
+  if (mins < (m === "kr" ? krHours(`${parts.year}-${parts.month}-${parts.day}`)[1] + 15 : 16 * 60 + 10)) d = new Date(d - 86400000);   // 331. 수능일은 16:45
   for (let k = 0; k < 10; k++) {
     const ymd = d.toISOString().slice(0, 10), dow = d.getUTCDay();
     if (dow !== 0 && dow !== 6 && !hol.has(ymd)) return ymd;
@@ -101,7 +102,7 @@ function nextCollect(m, nowMs = Date.now()) {
   for (let k = 0; k < 8; k++) {
     const d = new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate() + k));
     const dow = d.getUTCDay(), ymd = d.toISOString().slice(0, 10);
-    const [h, mi] = m === "kr" ? [16, 17] : [6, 23];
+    const km = krHours(ymd)[1] + 47, [h, mi] = m === "kr" ? [km / 60 | 0, km % 60] : [6, 23];   // 331. 수능일 17:17
     const prev = new Date(d.getTime() - 86400000).toISOString().slice(0, 10);       // 06:23 에 받는 것은 전날 미국 종가
     const ok = m === "kr" ? (dow >= 1 && dow <= 5 && !KR_HOLIDAYS.has(ymd)) : (dow >= 2 && dow <= 6 && !US_HOLIDAYS.has(prev));
     const t = d.getTime() + (h * 60 + mi) * 60000 - 9 * 3600000;
